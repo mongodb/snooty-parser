@@ -1989,7 +1989,7 @@ platforms = [
   {id = "windows", title = "Windows"},
   {id = "macos", title = "macOS"},
   {id = "debian", title = "Ubuntu/Debian"},
-  {id = "rhel", title = "RHEL/CentOS/SLES/AMZ"},
+  {id = "rhel", title = "RHEL/SLES/AMZ"},
   {id = "linux", title = "Linux"},
 ]
 relational-dbs = [
