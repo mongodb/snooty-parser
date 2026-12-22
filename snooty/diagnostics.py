@@ -870,43 +870,6 @@ class IconMustBeDefined(Diagnostic):
         )
 
 
-class InvalidOpenApiResponse(Diagnostic):
-    severity = Diagnostic.Level.error
-
-    def __init__(
-        self,
-        start: Union[int, Tuple[int, int]],
-        end: Union[None, int, Tuple[int, int]] = None,
-    ) -> None:
-        super().__init__(
-            "OpenAPI Versioning data is malformed. Please contact DOP team.",
-            start,
-            end,
-        )
-
-
-class InvalidVersion(Diagnostic, MakeCorrectionMixin):
-    severity = Diagnostic.Level.error
-
-    def __init__(
-        self,
-        directive: str,
-        api_version: str,
-        major_versions: Sequence[str],
-        start: Union[int, Tuple[int, int]],
-        end: Union[None, int, Tuple[int, int]] = None,
-    ) -> None:
-        super().__init__(
-            f"""Invalid OpenAPI Version option ({api_version}) specified for directive {directive}""",
-            start,
-            end,
-        )
-        self.major_versions = major_versions
-
-    def did_you_mean(self) -> List[str]:
-        return list(self.major_versions)
-
-
 class MissingStructuredDataFields(Diagnostic):
     severity = Diagnostic.Level.warning
 

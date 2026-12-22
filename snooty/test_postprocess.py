@@ -2922,47 +2922,6 @@ versions = ["v1", "v2"]
         assert metadata["associated_products"][0]["name"] == "test_associated_product"
 
 
-def test_openapi_preview() -> None:
-    with make_test(
-        {
-            Path(
-                "source/admin/api/preview.txt"
-            ): """
-.. openapi:: https://raw.githubusercontent.com/mongodb/snooty-parser/master/test_data/test_parser/openapi-admin-v3.yaml
-   :preview:
-            """,
-        }
-    ) as result:
-        assert not [
-            diagnostics for diagnostics in result.diagnostics.values() if diagnostics
-        ], "Should not raise any diagnostics"
-        assert "openapi_pages" not in result.metadata
-
-
-def test_openapi_duplicates() -> None:
-    with make_test(
-        {
-            Path(
-                "source/admin/api/v3.txt"
-            ): """
-.. openapi:: /openapi-admin-v3.yaml
-
-.. openapi:: https://raw.githubusercontent.com/mongodb/snooty-parser/master/test_data/test_parser/openapi-admin-v3.yaml
-            """,
-            Path("source/openapi-admin-v3.yaml"): "",
-        }
-    ) as result:
-        diagnostics = result.diagnostics[FileId("admin/api/v3.txt")]
-        assert len(diagnostics) == 1
-        assert isinstance(diagnostics[0], DuplicateDirective)
-
-        openapi_pages = cast(Dict[str, Any], result.metadata["openapi_pages"])
-        # First openapi directive should be source of truth
-        file_metadata = openapi_pages["admin/api/v3"]
-        assert file_metadata["source_type"] == "local"
-        assert file_metadata["source"] == "/openapi-admin-v3.yaml"
-
-
 def test_openapi_changelog_duplicates() -> None:
     with make_test(
         {
