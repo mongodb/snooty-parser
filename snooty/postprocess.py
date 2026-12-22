@@ -28,8 +28,6 @@ from typing import (
     cast,
 )
 
-import yaml
-
 from . import n, specparser, util
 from .builders import man
 from .diagnostics import (
@@ -42,7 +40,6 @@ from .diagnostics import (
     DuplicateDirective,
     ExpectedPathArg,
     ExpectedTabs,
-    FetchError,
     GuideAlreadyHasChapter,
     InvalidChapter,
     InvalidChild,
@@ -52,9 +49,7 @@ from .diagnostics import (
     InvalidIALinkedData,
     InvalidInclude,
     InvalidNestedTabStructure,
-    InvalidOpenApiResponse,
     InvalidTocTree,
-    InvalidVersion,
     MissingChild,
     MissingOption,
     MissingTab,
@@ -69,7 +64,6 @@ from .diagnostics import (
     UnsupportedFormat,
 )
 from .eventparser import EventParser, FileIdStack
-from .flutter import check_type, checked
 from .n import FileId, SerializableType
 from .page import Page
 from .target_database import TargetDatabase
@@ -1114,125 +1108,6 @@ class GuidesHandler(Handler):
                 pass
         elif node.name == "short-description":
             self.guides[current_slug].description = node.children
-
-
-@checked
-@dataclass
-class OpenAPIData:
-    versions: Dict[str, List[str]]
-
-
-class OpenAPIHandler(Handler):
-    """Constructs metadata for OpenAPI content pages."""
-
-    @dataclass
-    class SourceData:
-        source_type: str
-        source: str
-        api_version: Optional[str]
-        resource_versions: Optional[List[str]]
-
-    def __init__(self, context: Context) -> None:
-        super().__init__(context)
-        self.openapi_pages: Dict[str, OpenAPIHandler.SourceData] = {}
-
-    def get_metadata(self) -> Dict[str, SerializableType]:
-        """Returns serialized object to be used as part of the build's metadata."""
-
-        return {k: asdict(v) for k, v in self.openapi_pages.items()}
-
-    def enter_node(self, fileid_stack: FileIdStack, node: n.Node) -> None:
-        if (
-            not isinstance(node, n.Directive)
-            or node.name != "openapi"
-            or node.options.get("preview")
-        ):
-            return
-
-        current_file = fileid_stack.current
-        current_slug = clean_slug(current_file.without_known_suffix)
-
-        if current_slug in self.openapi_pages:
-            self.context.diagnostics[current_file].append(
-                DuplicateDirective(node.name, node.start[0])
-            )
-            return
-
-        # source_type should be assigned in the parsing layer
-        source_type = node.options.get("source_type")
-        if not source_type:
-            return
-
-        source = ""
-        argument = node.argument[0]
-        # The parser determines the source_type based on the given argument and its
-        # node structure. We echo that logic here to grab the source without needing
-        # to worry about the argument's node structure.
-        # The source_type cannot be manually set in rST as long as the option is not exposed
-        # in the rstspec.
-        if source_type == "local" or source_type == "atlas":
-            assert isinstance(argument, n.Text)
-            source = argument.get_text()
-        else:
-            assert isinstance(argument, n.Reference)
-            source = argument.refuri
-
-        api_version = node.options.get("api-version", None)
-        resource_versions: Optional[List[str]] = None
-
-        # Fetch OpenAPI versioning data if options are present
-        if api_version and source == "cloud":
-            # Fetch latest git_hash for S3 versioning data
-            try:
-                # TODO: Move urls to snooty-toml configurable constants
-                git_hash_url = "https://cloud.mongodb.com/version"
-                git_hash_response = util.HTTPCache.singleton().get(git_hash_url)
-                git_hash = str(git_hash_response, "utf-8")
-
-                version_url = f"https://mongodb-mms-prod-build-server.s3.amazonaws.com/openapi/{git_hash}-api-versions.json"
-                version_response = util.HTTPCache.singleton().get(version_url)
-                decoded = str(version_response, "utf-8")
-                data = check_type(OpenAPIData, yaml.safe_load(decoded))
-            except Exception as err:
-                self.context.diagnostics[fileid_stack.current].append(
-                    FetchError(
-                        f"Fetching OpenAPI version errored: {err}", node.start[0]
-                    )
-                )
-                return
-
-            # Malformed Version data
-            if "major" not in data.versions:
-                self.context.diagnostics[fileid_stack.current].append(
-                    InvalidOpenApiResponse(node.start[0])
-                )
-                return
-
-            version_data = data.versions
-            major_versions = version_data.get("major", [])
-            resource_versions = version_data.get(api_version, [])
-
-            # Version not present in version data
-            if api_version not in major_versions:
-                # Allows error-free diagnostic report
-                if not (
-                    isinstance(major_versions, list)
-                    and all(isinstance(mv, str) for mv in major_versions)
-                ):
-                    major_versions = []
-                self.context.diagnostics[fileid_stack.current].append(
-                    InvalidVersion(
-                        node.name, api_version, major_versions, node.start[0]
-                    )
-                )
-                return
-
-        else:
-            api_version = None
-
-        self.openapi_pages[current_slug] = self.SourceData(
-            source_type, source, api_version, resource_versions
-        )
 
 
 class OpenAPIChangelogHandler(Handler):
@@ -2478,7 +2353,6 @@ class Postprocessor:
             InstruqtHandler,
             BannerHandler,
             GuidesHandler,
-            OpenAPIHandler,
             OpenAPIChangelogHandler,
             FacetsHandler,
             ImageHandler,
@@ -2601,10 +2475,6 @@ class Postprocessor:
             document["iatree"] = iatree
 
         context[GuidesHandler].add_guides_metadata(document)
-
-        openapi_pages_metadata = context[OpenAPIHandler].get_metadata()
-        if len(openapi_pages_metadata) > 0:
-            document["openapi_pages"] = openapi_pages_metadata
 
         manpages = build_manpages(context)
         document["static_files"] = manpages
